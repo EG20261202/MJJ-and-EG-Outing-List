@@ -1,14 +1,14 @@
 import os
 import sys
 import smtplib
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from email.header import Header
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
 
 # =====================================================================
-# 1. 基础配置（复用已有的 iCloud 邮箱配置）
+# 1. 基础配置
 # =====================================================================
 SENDER_EMAIL = "ehutgu@me.com"
 RECIPIENTS = ["ehutgu@me.com", "majj@vip.sina.com"]
@@ -17,14 +17,29 @@ SMTP_PORT = 587
 
 APP_PASSWORD = os.environ.get("ICLOUD_APP_PASSWORD", "").strip()
 FORCE_SEND = os.environ.get("FORCE_SEND", "false").lower() == "true"
+TEST_MODE = os.environ.get("TEST_MODE", "auto").strip().lower()  # auto / prep / start
 
-# 手动测试时，仅发给发件人自己，不打扰另一位
+# 手动测试时，仅发给发件人自己
 if FORCE_SEND:
     RECIPIENTS = [SENDER_EMAIL]
 
 # =====================================================================
-# 2. 获取当前北京时间，判断是否命中提醒规则
-#    规则：每周六、周日，以及每年 5月4日、10月4日
+# 2. 节假日与特别出行日期配置（以后想改返程日期直接改这里）
+# =====================================================================
+SPRING_FESTIVAL_DATES = {
+    2026: (2, 17), 2027: (2, 6),  2028: (1, 26), 2029: (2, 13),
+    2030: (2, 3),  2031: (1, 23), 2032: (2, 11), 2033: (1, 31),
+    2034: (2, 19), 2035: (2, 8),  2036: (1, 28), 2037: (2, 15),
+    2038: (2, 4),  2039: (1, 24), 2040: (2, 12), 2041: (2, 1),
+    2042: (1, 22),
+}
+
+CNY_RETURN_OFFSET_DAYS = 5          # 春节返程启动：正月初一后第5天（即正月初六）
+SPECIAL_DEPART_DATE = date(2027, 4, 24)  # 2027年特别出行出发日（前一天4月23日提醒准备）
+SPECIAL_RETURN_DATE = date(2027, 4, 28)  # 2027年特别出行返程日（暂定，确定后可改）
+
+# =====================================================================
+# 3. 判断当前是 10点准备阶段(prep) 还是 12点开动阶段(start)
 # =====================================================================
 beijing_tz = timezone(timedelta(hours=8))
 now_bj = datetime.now(beijing_tz)
@@ -32,19 +47,50 @@ today = now_bj.date()
 weekday = today.weekday()  # 0=周一 ... 5=周六, 6=周日
 print(f"当前北京时间: {now_bj.strftime('%Y-%m-%d %H:%M:%S')} (星期{weekday + 1})")
 
-reasons = []
-if (today.month, today.day) == (5, 4):
-    reasons.append("五一假期（5月4日）")
-elif (today.month, today.day) == (10, 4):
-    reasons.append("国庆假期（10月4日）")
+if FORCE_SEND and TEST_MODE in ("prep", "start"):
+    stage = TEST_MODE
+else:
+    stage = "prep" if now_bj.hour < 11 else "start"
 
-if weekday == 5:
-    reasons.append("周六")
-elif weekday == 6:
-    reasons.append("周日")
+reasons = []
+
+if stage == "prep":
+    # 10:00 准备提醒：周六、周日、4/30、9/30、除夕、特别出行前一天
+    if (today.month, today.day) == (4, 30):
+        reasons.append("五一假期前一天")
+    elif (today.month, today.day) == (9, 30):
+        reasons.append("国庆假期前一天")
+    if today == SPECIAL_DEPART_DATE - timedelta(days=1):
+        reasons.append("2027年4月出行前一天")
+    for yr in (today.year, today.year + 1):
+        if yr in SPRING_FESTIVAL_DATES:
+            m, d = SPRING_FESTIVAL_DATES[yr]
+            if today == date(yr, m, d) - timedelta(days=1):
+                reasons.append(f"{yr}年除夕（春节前一天）")
+    if weekday == 5:
+        reasons.append("周六")
+    elif weekday == 6:
+        reasons.append("周日")
+else:
+    # 12:00 开动提醒：周六、周日、5/4、10/4、正月初六、特别出行返程日
+    if (today.month, today.day) == (5, 4):
+        reasons.append("五一返程日（5月4日）")
+    elif (today.month, today.day) == (10, 4):
+        reasons.append("国庆返程日（10月4日）")
+    if today == SPECIAL_RETURN_DATE:
+        reasons.append("2027年4月出行返程日")
+    for yr in (today.year - 1, today.year):
+        if yr in SPRING_FESTIVAL_DATES:
+            m, d = SPRING_FESTIVAL_DATES[yr]
+            if today == date(yr, m, d) + timedelta(days=CNY_RETURN_OFFSET_DAYS):
+                reasons.append(f"{yr}年春节返程日")
+    if weekday == 5:
+        reasons.append("周六")
+    elif weekday == 6:
+        reasons.append("周日")
 
 if not reasons and not FORCE_SEND:
-    print("今天不是扫地机器人提醒日期，无需发送邮件。")
+    print(f"当前阶段({stage})，今天无需发送扫地机器人提醒。")
     sys.exit(0)
 
 if not APP_PASSWORD:
@@ -52,30 +98,54 @@ if not APP_PASSWORD:
     sys.exit(1)
 
 # =====================================================================
-# 3. 构造精美的 HTML 提醒邮件
+# 4. 构造 HTML 提醒邮件（10点暖橙准备版 / 12点蓝色开动版）
 # =====================================================================
 date_str = f"{today.year}年{today.month}月{today.day}日"
+reason_text = " · ".join(reasons) if reasons else "手动测试"
 
-if reasons:
-    reason_text = " · ".join(reasons)
-    subject = f"🤖 居家提醒：今天是{reason_text}，记得开扫地机器人干活啦！"
-    headline = "该请扫地机器人开工啦 ✨"
-    badge_text = f"{date_str} · {reason_text}"
-    subtext = "中午 12 点到啦！趁着光线好，顺手把地面上的电线、拖鞋和小杂物归位，启动扫地机器人给家里做个全屋大扫除吧～"
+if stage == "prep":
+    theme_bg = "linear-gradient(135deg,#fff7ed,#fef3c7)"
+    theme_border = "#fde68a"
+    badge_color = "#d97706"
+    badge_border = "#fcd34d"
+    icon = "🧹"
+    subject = f"🧹 扫地前准备提醒：{reason_text}，记得检查水箱和地面哦！"
+    headline = "扫地机器人开工前准备 ✨"
+    badge_text = f"{date_str} 10:00 · {reason_text}"
+    subtext = "提前把水箱和地面收拾妥当，不管是中午 12 点启动，还是出门游玩返程前远程一键清扫，都能顺顺利利！"
+    checklist_title = "📋 出发 / 开工前必查清单："
+    checklist_items = [
+        "确认清水箱已加满水，污水箱已倒空洗净",
+        "收起地上的充电线、拖鞋、袜子和小杂物",
+        "把需要清扫的房间门打开并固定好（防反锁）",
+        "确认基站通电、Wi-Fi 在线，方便随时远程启动",
+    ]
 else:
-    subject = "🤖 测试成功：扫地机器人自动定时提醒已就绪！"
-    headline = "扫地机器人提醒测试成功 🎉"
-    badge_text = f"{date_str} · 手动测试"
-    subtext = "这是一封测试邮件（仅发给您本人）。正式启用后，每周六、周日，以及每年 5月4日、10月4日 北京时间中午 12:00，系统都会准时给你们俩发提醒！"
+    theme_bg = "linear-gradient(135deg,#e0f2fe,#eef2ff)"
+    theme_border = "#dbeafe"
+    badge_color = "#0284c7"
+    badge_border = "#bae6fd"
+    icon = "🤖"
+    subject = f"🤖 居家提醒：{reason_text} 中午12点到了，快开扫地机器人干活！"
+    headline = "该请扫地机器人开工啦 ✨"
+    badge_text = f"{date_str} 12:00 · {reason_text}"
+    subtext = "中午 12 点到啦！现在就可以打开手机 App 远程启动，或者直接按机身按键，让扫地机器人把家里打扫得干干净净～"
+    checklist_title = "🚀 一键启动小提示："
+    checklist_items = [
+        "打开扫地机器人 App，选择「全屋清扫 / 扫拖模式」",
+        "如果是返程途中远程启动，回家就能直接光脚踩干净地板",
+    ]
+
+items_html = "".join(f"<div>• {item}</div>" for item in checklist_items)
 
 html_body = f"""
 <!DOCTYPE html>
 <html lang="zh-CN">
 <body style="margin:0;padding:24px;background-color:#f4f7fb;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:#1e293b;">
   <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:18px;border:1px solid #e2e8f0;overflow:hidden;box-shadow:0 6px 18px rgba(15,23,42,0.06);">
-    <div style="background:linear-gradient(135deg,#e0f2fe,#eef2ff);padding:28px 20px 22px;border-bottom:1px solid #dbeafe;text-align:center;">
-      <div style="font-size:40px;margin-bottom:10px;">🤖</div>
-      <div style="display:inline-block;padding:4px 12px;background:#ffffff;color:#0284c7;font-size:12px;font-weight:bold;border-radius:999px;margin-bottom:10px;border:1px solid #bae6fd;">
+    <div style="background:{theme_bg};padding:28px 20px 22px;border-bottom:1px solid {theme_border};text-align:center;">
+      <div style="font-size:40px;margin-bottom:10px;">{icon}</div>
+      <div style="display:inline-block;padding:4px 12px;background:#ffffff;color:{badge_color};font-size:12px;font-weight:bold;border-radius:999px;margin-bottom:10px;border:1px solid {badge_border};">
         {badge_text}
       </div>
       <h2 style="margin:0;font-size:21px;color:#0f172a;">{headline}</h2>
@@ -85,14 +155,12 @@ html_body = f"""
         {subtext}
       </p>
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;text-align:left;font-size:13px;line-height:1.9;color:#334155;">
-        <div style="font-weight:bold;color:#0f172a;margin-bottom:4px;">🧹 开工前小检查：</div>
-        <div>• 确认清水箱有水 / 污水箱已清空</div>
-        <div>• 收起地上的充电线、袜子或地垫边角</div>
-        <div>• 打开 App 或按下机身按键启动清扫</div>
+        <div style="font-weight:bold;color:#0f172a;margin-bottom:4px;">{checklist_title}</div>
+        {items_html}
       </div>
     </div>
     <div style="padding:14px 20px;background:#f8fafc;border-top:1px solid #f1f5f9;text-align:center;font-size:12px;color:#94a3b8;">
-      居家小助手 · 每周六日 &amp; 5/4、10/4 中午 12:00 自动提醒
+      居家清洁小助手 · 10:00 准备提醒 &amp; 12:00 开动提醒
     </div>
   </div>
 </body>
@@ -106,7 +174,7 @@ msg["Subject"] = Header(subject, "utf-8")
 msg.attach(MIMEText(html_body, "html", "utf-8"))
 
 # =====================================================================
-# 4. 通过苹果 iCloud SMTP 发送邮件
+# 5. 通过苹果 iCloud SMTP 发送邮件
 # =====================================================================
 try:
     with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=30) as server:
@@ -115,7 +183,7 @@ try:
         server.ehlo()
         server.login(SENDER_EMAIL, APP_PASSWORD)
         server.sendmail(SENDER_EMAIL, RECIPIENTS, msg.as_string())
-    print(f"✅ 邮件发送成功！收件人: {', '.join(RECIPIENTS)}")
+    print(f"✅ 邮件发送成功({stage})！收件人: {', '.join(RECIPIENTS)}")
 except Exception as e:
     print(f"❌ 邮件发送失败: {e}")
     sys.exit(1)
