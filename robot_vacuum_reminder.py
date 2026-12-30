@@ -24,7 +24,7 @@ if FORCE_SEND:
     RECIPIENTS = [SENDER_EMAIL]
 
 # =====================================================================
-# 2. 节假日与特别出行日期配置（以后想改返程日期直接改这里）
+# 2. 节假日与特别出行日期配置
 # =====================================================================
 SPRING_FESTIVAL_DATES = {
     2026: (2, 17), 2027: (2, 6),  2028: (1, 26), 2029: (2, 13),
@@ -34,12 +34,14 @@ SPRING_FESTIVAL_DATES = {
     2042: (1, 22),
 }
 
-CNY_RETURN_OFFSET_DAYS = 5          # 春节返程启动：正月初一后第5天（即正月初六）
-SPECIAL_DEPART_DATE = date(2027, 4, 24)  # 2027年特别出行出发日（前一天4月23日提醒准备）
-SPECIAL_RETURN_DATE = date(2027, 4, 28)  # 2027年特别出行返程日（暂定，确定后可改）
+CNY_RETURN_OFFSET_DAYS = 5               # 春节返程启动：正月初六
+SPECIAL_DEPART_DATE = date(2027, 4, 24)  # 2027年4月出行出发日
+SPECIAL_RETURN_DATE = date(2027, 4, 28)  # 2027年4月出行返程日（暂定）
+NY_DEPART_DATE = date(2026, 12, 31)      # 本次元旦出发日（11:00出发）
+NY_RETURN_DATE = date(2027, 1, 3)        # 本次元旦返程日（星期天）
 
 # =====================================================================
-# 3. 判断当前是 10点准备阶段(prep) 还是 12点开动阶段(start)
+# 3. 判断当前阶段（prep=准备提醒 / start=开动提醒）
 # =====================================================================
 beijing_tz = timezone(timedelta(hours=8))
 now_bj = datetime.now(beijing_tz)
@@ -49,13 +51,22 @@ print(f"当前北京时间: {now_bj.strftime('%Y-%m-%d %H:%M:%S')} (星期{weekd
 
 if FORCE_SEND and TEST_MODE in ("prep", "start"):
     stage = TEST_MODE
+elif today == NY_DEPART_DATE and now_bj.hour < 12:
+    stage = "prep"
+elif today == NY_RETURN_DATE and now_bj.hour < 10:
+    stage = "start"
 else:
     stage = "prep" if now_bj.hour < 11 else "start"
 
 reasons = []
 
 if stage == "prep":
-    # 10:00 准备提醒：周六、周日、4/30、9/30、除夕、特别出行前一天
+    # 本次元旦出发日（12月31日 10:00 和 10:50）
+    if today == NY_DEPART_DATE:
+        if (now_bj.hour == 10 and now_bj.minute >= 40) or now_bj.hour == 11:
+            reasons.append("元旦出行前最后提醒（11:00出发）")
+        else:
+            reasons.append("元旦出行前准备（10:00）")
     if (today.month, today.day) == (4, 30):
         reasons.append("五一假期前一天")
     elif (today.month, today.day) == (9, 30):
@@ -67,27 +78,32 @@ if stage == "prep":
             m, d = SPRING_FESTIVAL_DATES[yr]
             if today == date(yr, m, d) - timedelta(days=1):
                 reasons.append(f"{yr}年除夕（春节前一天）")
-    if weekday == 5:
-        reasons.append("周六")
-    elif weekday == 6:
-        reasons.append("周日")
+    # 常规周六、周日（跳过1月3日元旦返程日当天的10点准备提醒）
+    if today != NY_RETURN_DATE:
+        if weekday == 5:
+            reasons.append("周六")
+        elif weekday == 6:
+            reasons.append("周日")
 else:
-    # 12:00 开动提醒：周六、周日、5/4、10/4、正月初六、特别出行返程日
-    if (today.month, today.day) == (5, 4):
-        reasons.append("五一返程日（5月4日）")
-    elif (today.month, today.day) == (10, 4):
-        reasons.append("国庆返程日（10月4日）")
-    if today == SPECIAL_RETURN_DATE:
-        reasons.append("2027年4月出行返程日")
-    for yr in (today.year - 1, today.year):
-        if yr in SPRING_FESTIVAL_DATES:
-            m, d = SPRING_FESTIVAL_DATES[yr]
-            if today == date(yr, m, d) + timedelta(days=CNY_RETURN_OFFSET_DAYS):
-                reasons.append(f"{yr}年春节返程日")
-    if weekday == 5:
-        reasons.append("周六")
-    elif weekday == 6:
-        reasons.append("周日")
+    # 本次元旦返程日（1月3日星期天早上 09:00）
+    if today == NY_RETURN_DATE and now_bj.hour < 10:
+        reasons.append("元旦返程日（星期天早上）")
+    else:
+        if (today.month, today.day) == (5, 4):
+            reasons.append("五一返程日（5月4日）")
+        elif (today.month, today.day) == (10, 4):
+            reasons.append("国庆返程日（10月4日）")
+        if today == SPECIAL_RETURN_DATE:
+            reasons.append("2027年4月出行返程日")
+        for yr in (today.year - 1, today.year):
+            if yr in SPRING_FESTIVAL_DATES:
+                m, d = SPRING_FESTIVAL_DATES[yr]
+                if today == date(yr, m, d) + timedelta(days=CNY_RETURN_OFFSET_DAYS):
+                    reasons.append(f"{yr}年春节返程日")
+        if weekday == 5:
+            reasons.append("周六")
+        elif weekday == 6:
+            reasons.append("周日")
 
 if not reasons and not FORCE_SEND:
     print(f"当前阶段({stage})，今天无需发送扫地机器人提醒。")
@@ -98,9 +114,10 @@ if not APP_PASSWORD:
     sys.exit(1)
 
 # =====================================================================
-# 4. 构造 HTML 提醒邮件（10点暖橙准备版 / 12点蓝色开动版）
+# 4. 构造 HTML 提醒邮件
 # =====================================================================
 date_str = f"{today.year}年{today.month}月{today.day}日"
+time_str = now_bj.strftime("%H:%M")
 reason_text = " · ".join(reasons) if reasons else "手动测试"
 
 if stage == "prep":
@@ -111,8 +128,8 @@ if stage == "prep":
     icon = "🧹"
     subject = f"🧹 扫地前准备提醒：{reason_text}，记得检查水箱和地面哦！"
     headline = "扫地机器人开工前准备 ✨"
-    badge_text = f"{date_str} 10:00 · {reason_text}"
-    subtext = "提前把水箱和地面收拾妥当，不管是中午 12 点启动，还是出门游玩返程前远程一键清扫，都能顺顺利利！"
+    badge_text = f"{date_str} {time_str} · {reason_text}"
+    subtext = "提前把水箱和地面收拾妥当，不管是中午启动，还是出门游玩返程前远程一键清扫，都能顺顺利利！"
     checklist_title = "📋 出发 / 开工前必查清单："
     checklist_items = [
         "确认清水箱已加满水，污水箱已倒空洗净",
@@ -126,14 +143,14 @@ else:
     badge_color = "#0284c7"
     badge_border = "#bae6fd"
     icon = "🤖"
-    subject = f"🤖 居家提醒：{reason_text} 中午12点到了，快开扫地机器人干活！"
+    subject = f"🤖 居家提醒：{reason_text}，记得开扫地机器人干活啦！"
     headline = "该请扫地机器人开工啦 ✨"
-    badge_text = f"{date_str} 12:00 · {reason_text}"
-    subtext = "中午 12 点到啦！现在就可以打开手机 App 远程启动，或者直接按机身按键，让扫地机器人把家里打扫得干干净净～"
+    badge_text = f"{date_str} {time_str} · {reason_text}"
+    subtext = "时间到啦！现在就可以打开手机 App 远程启动，或者直接按机身按键，让扫地机器人把家里打扫得干干净净～"
     checklist_title = "🚀 一键启动小提示："
     checklist_items = [
         "打开扫地机器人 App，选择「全屋清扫 / 扫拖模式」",
-        "如果是返程途中远程启动，回家就能直接光脚踩干净地板",
+        "返程前远程启动，一进家门就能光脚踩干净地板",
     ]
 
 items_html = "".join(f"<div>• {item}</div>" for item in checklist_items)
@@ -160,7 +177,7 @@ html_body = f"""
       </div>
     </div>
     <div style="padding:14px 20px;background:#f8fafc;border-top:1px solid #f1f5f9;text-align:center;font-size:12px;color:#94a3b8;">
-      居家清洁小助手 · 10:00 准备提醒 &amp; 12:00 开动提醒
+      居家清洁小助手 · 自动定时提醒
     </div>
   </div>
 </body>
