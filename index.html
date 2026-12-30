@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>外出物品清单 · 实时协作</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      background-color: #faf9f6;
+    }
+
+    /* Smooth item transitions */
+    .item-row {
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .item-row:active {
+      transform: scale(0.985);
+    }
+
+    /* Checking animation */
+    @keyframes popIn {
+      0% {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.98);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .animate-pop-in {
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Custom scrollbar for desktop */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #e2e0d8;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="text-stone-800 min-h-screen pb-24 antialiased">
+
+  <!-- 顶部吸顶状态栏 -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-stone-200/80 shadow-sm">
+    <div class="max-w-lg mx-auto px-4 pt-3.5 pb-3">
+      <!-- 标题行 + 身份切换 -->
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-xl font-bold tracking-tight text-stone-900">外出物品清单</h1>
+            <span id="sync-status" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="sync-status-text">连接中...</span>
+            </span>
+          </div>
+          <p class="text-xs text-stone-500 mt-0.5">勾选后自动划掉并移至顶部，双方实时同步</p>
+        </div>
+
+        <!-- 一键身份切换：EG / MJJ -->
+        <div class="flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200/70 shrink-0" role="group" aria-label="选择当前身份">
+          <button
+            id="btn-role-eg"
+            type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-200"
+          >
+            EG
+          </button>
+          <button
+            id="btn-role-mjj"
+            type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-200"
+          >
+            MJJ
+          </button>
+        </div>
+      </div>
+
+      <!-- 整体准备进度条 -->
+      <div>
+        <div class="flex items-center justify-between text-xs font-medium mb-1.5">
+          <span class="text-stone-600">装箱进度</span>
+          <span id="progress-text" class="text-stone-800 font-semibold">已放入 0 / 60 项 (0%)</span>
+        </div>
+        <div class="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden border border-stone-200/50">
+          <div
+            id="progress-bar"
+            class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full transition-all duration-500 ease-out"
+            style="width: 0%"
+          ></div>
+        </div>
+      </div>
+
+      <!-- 4 大区域快捷跳转导航 -->
+      <nav aria-label="四大区域快速跳转" class="grid grid-cols-4 gap-1.5 mt-3">
+        <a href="#section-packed" class="flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/70 text-[11px] font-semibold hover:bg-emerald-100 transition-colors truncate">
+          <span>🧳</span><span>行李箱</span><span id="nav-count-packed" class="text-emerald-600">0</span>
+        </a>
+        <a href="#section-MJJ" class="flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200/70 text-[11px] font-semibold hover:bg-sky-100 transition-colors truncate">
+          <span>👔</span><span>MJJ</span><span id="nav-count-MJJ" class="text-sky-600">18</span>
+        </a>
+        <a href="#section-EG" class="flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg bg-rose-50 text-rose-800 border border-rose-200/70 text-[11px] font-semibold hover:bg-rose-100 transition-colors truncate">
+          <span>👜</span><span>EG</span><span id="nav-count-EG" class="text-rose-600">20</span>
+        </a>
+        <a href="#section-公共用品" class="flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200/70 text-[11px] font-semibold hover:bg-amber-100 transition-colors truncate">
+          <span>📦</span><span>公共</span><span id="nav-count-公共用品" class="text-amber-600">22</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- 主体内容 -->
+  <main class="max-w-lg mx-auto px-4 pt-4">
+    <!-- 初始加载状态 -->
+    <div id="loading-state" class="py-16 text-center space-y-3">
+      <div class="w-8 h-8 border-4 border-stone-200 border-t-emerald-500 rounded-full animate-spin mx-auto"></div>
+      <p class="text-xs text-stone-400">正在同步外出物品清单...</p>
+    </div>
+
+    <!-- 应用主内容区 -->
+    <div id="app-content" class="hidden space-y-5">
+      <!-- 区域 1：已放入行李箱（固定排在第一个页面最上方，支持折叠/展开，默认展开） -->
+      <section id="section-packed" aria-labelledby="completed-heading" class="scroll-mt-40 bg-white rounded-2xl border border-emerald-200/80 shadow-sm overflow-hidden">
+        <button
+          id="btn-toggle-completed"
+          type="button"
+          aria-expanded="true"
+          class="w-full px-4 py-3 bg-gradient-to-r from-emerald-50/90 to-teal-50/60 border-b border-emerald-100 flex items-center justify-between text-left focus:outline-none hover:from-emerald-50 hover:to-teal-50 transition-colors"
+        >
+          <div class="flex items-center gap-2">
+            <span class="text-base">🧳</span>
+            <h2 id="completed-heading" class="text-sm font-bold text-emerald-900">1. 已放入行李箱</h2>
+            <span id="completed-count-badge" class="px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">0</span>
+          </div>
+          <div class="flex items-center gap-1.5 text-[11px] text-emerald-700/80">
+            <span id="completed-toggle-hint">点击收起</span>
+            <svg
+              id="completed-chevron"
+              class="w-4 h-4 text-emerald-700 transition-transform duration-200"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2.5"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </div>
+        </button>
+
+        <!-- 可折叠的已放入行李箱内容容器 -->
+        <div id="completed-content-wrapper">
+          <!-- 已放入行李箱列表 -->
+          <div id="completed-list" class="divide-y divide-stone-100">
+            <!-- 动态渲染 -->
+          </div>
+
+          <!-- 为空时的提示 -->
+          <div id="completed-empty" class="px-4 py-6 text-center">
+            <p class="text-xs text-stone-400">行李箱还是空的，在下方 MJJ / EG / 公共用品 清单打勾后会立刻放入这里 ✨</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 临时新增物品卡片 -->
+      <section class="bg-white rounded-2xl border border-stone-200/80 shadow-sm p-3.5">
+        <form id="add-item-form" class="flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-stone-600">➕ 临时补充物品</span>
+            <span class="text-[11px] text-stone-400">添加后实时同步给对方</span>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <select
+              id="new-item-category"
+              aria-label="选择物品区域"
+              class="sm:w-36 px-3 py-2.5 text-sm bg-stone-50 border border-stone-200 rounded-xl text-stone-700 focus:outline-none focus:ring-2 focus:ring-emerald-400/50 focus:border-emerald-400"
+            >
+              <option value="MJJ">👔 MJJ</option>
+              <option value="EG">👜 EG</option>
+              <option value="公共用品">📦 公共用品</option>
+            </select>
+            <div class="flex gap-2 flex-1">
+              <input
+                id="new-item-input"
+                type="text"
+                maxlength="40"
+                placeholder="输入物品名称，如：防晒霜"
+                class="flex-1 min-w-0 px-3.5 py-2.5 text-sm bg-stone-50 border border-stone-200 rounded-xl text-stone-800 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50 focus:border-emerald-400"
+              />
+              <button
+                type="submit"
+                class="px-4 py-2.5 bg-stone-900 hover:bg-stone-800 active:scale-95 text-white text-sm font-semibold rounded-xl transition-all shrink-0 shadow-sm"
+              >
+                添加
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- 区域 2 ~ 4：待准备清单区域（MJJ / EG / 公共用品） -->
+      <section aria-labelledby="pending-heading" class="space-y-4">
+        <div class="flex items-center justify-between px-1">
+          <h2 id="pending-heading" class="text-sm font-bold text-stone-700 flex items-center gap-1.5">
+            <span>📋</span>
+            <span>待准备清单（MJJ / EG / 公共用品）</span>
+          </h2>
+          <span id="pending-count-text" class="text-xs text-stone-500">剩余 60 项</span>
+        </div>
+
+        <!-- 全部完成时的庆祝卡片 -->
+        <div id="all-done-banner" class="hidden bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl p-6 text-center shadow-sm">
+          <div class="text-3xl mb-2">🎉</div>
+          <h3 class="text-base font-bold text-emerald-900">全部物品已放入行李箱！</h3>
+          <p class="text-xs text-emerald-700 mt-1">祝你们旅途愉快、一路顺风～</p>
+        </div>
+
+        <!-- 区域卡片容器 -->
+        <div id="pending-categories" class="space-y-4">
+          <!-- 动态渲染 3 个待准备区域 -->
+        </div>
+      </section>
+
+      <!-- 4. 底部重置区域 -->
+      <footer class="pt-4 pb-6 text-center space-y-3">
+        <button
+          id="btn-open-reset-modal"
+          type="button"
+          class="w-full py-3 px-4 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 active:scale-[0.99] text-rose-600 text-sm font-semibold transition-all shadow-sm"
+        >
+          🔄 全部重置为未勾选（下次出行复用）
+        </button>
+        <p class="text-[11px] text-stone-400">支持双人实时协作 · 勾选状态自动云端保存</p>
+      </footer>
+    </div>
+  </main>
+
+  <!-- 轻提示 Toast -->
+  <div
+    id="toast"
+    class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-stone-900/90 text-white text-xs font-medium shadow-lg pointer-events-none opacity-0 transition-all duration-300 translate-y-2"
+  >
+    提示信息
+  </div>
+
+  <!-- 二次确认弹窗：全部重置 -->
+  <div
+    id="reset-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-stone-900/45 backdrop-blur-xs"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="reset-modal-title"
+  >
+    <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-xl border border-stone-100 animate-pop-in">
+      <div class="w-11 h-11 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center text-xl mb-3">
+        🔄
+      </div>
+      <h3 id="reset-modal-title" class="text-base font-bold text-stone-900">确认全部重置为未勾选？</h3>
+      <p class="text-sm text-stone-500 mt-1.5 leading-relaxed">
+        所有已完成的物品都会恢复到待准备清单中（双方页面会同步重置），方便下次出行重新勾选。
+      </p>
+      <div class="flex gap-2.5 mt-5">
+        <button
+          id="btn-cancel-reset"
+          type="button"
+          class="flex-1 py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-sm font-semibold transition-colors"
+        >
+          取消
+        </button>
+        <button
+          id="btn-confirm-reset"
+          type="button"
+          class="flex-1 py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-semibold transition-colors shadow-sm"
+        >
+          确认重置
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase & 应用主逻辑 -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      getDoc,
+      getDocs,
+      updateDoc,
+      onSnapshot,
+      writeBatch
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 【已填入您的专属 Firebase 实时同步配置】可直接上传到 GitHub Pages 使用
+    // =========================================================================
+    const CUSTOM_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyApmGVNcZUDBwY7UtrGRq33LZuG6xFhGa8",
+      authDomain: "outing-checklist-de3da.firebaseapp.com",
+      projectId: "outing-checklist-de3da",
+      storageBucket: "outing-checklist-de3da.firebasestorage.app",
+      messagingSenderId: "680104345446",
+      appId: "1:680104345446:web:9dc3c0f8bec8fc695b12a7",
+      measurementId: "G-MM3RD29475"
+    };
+
+    const appId = typeof __app_id !== "undefined" ? __app_id : "eg-mjj-packing-list";
+    const firebaseConfig = typeof __firebase_config !== "undefined"
+      ? JSON.parse(__firebase_config)
+      : CUSTOM_FIREBASE_CONFIG;
+    const initialAuthToken = typeof __initial_auth_token !== "undefined" ? __initial_auth_token : null;
+
+    // DOM 引用
+    const loadingStateEl = document.getElementById("loading-state");
+    const appContentEl = document.getElementById("app-content");
+    const syncStatusTextEl = document.getElementById("sync-status-text");
+    const btnRoleEg = document.getElementById("btn-role-eg");
+    const btnRoleMjj = document.getElementById("btn-role-mjj");
+    const progressTextEl = document.getElementById("progress-text");
+    const progressBarEl = document.getElementById("progress-bar");
+    const btnToggleCompleted = document.getElementById("btn-toggle-completed");
+    const completedToggleHintEl = document.getElementById("completed-toggle-hint");
+    const completedChevronEl = document.getElementById("completed-chevron");
+    const completedContentWrapperEl = document.getElementById("completed-content-wrapper");
+    const completedCountBadgeEl = document.getElementById("completed-count-badge");
+    const completedListEl = document.getElementById("completed-list");
+    const completedEmptyEl = document.getElementById("completed-empty");
+    const pendingCountTextEl = document.getElementById("pending-count-text");
+    const pendingCategoriesEl = document.getElementById("pending-categories");
+    const allDoneBannerEl = document.getElementById("all-done-banner");
+    const addItemForm = document.getElementById("add-item-form");
+    const newItemCategoryEl = document.getElementById("new-item-category");
+    const newItemInputEl = document.getElementById("new-item-input");
+    const btnOpenResetModal = document.getElementById("btn-open-reset-modal");
+    const resetModalEl = document.getElementById("reset-modal");
+    const btnCancelReset = document.getElementById("btn-cancel-reset");
+    const btnConfirmReset = document.getElementById("btn-confirm-reset");
+    const toastEl = document.getElementById("toast");
+
+    // =========================================================================
+    // 1. 区域配置与 60 项默认清单数据（MJJ 18项 / EG 20项 / 公共用品 22项）
+    // =========================================================================
+    const COLLECTION_NAME = "packing_items_v2";
+    const LOCAL_STORAGE_KEY = "eg_mjj_packing_items_v2";
+    const LOCAL_ROLE_KEY = "eg_mjj_packing_role";
+
+    const CATEGORIES = [
+      {
+        id: "MJJ",
+        title: "2. MJJ",
+        icon: "👔",
+        badgeClass: "bg-sky-50 text-sky-700 border-sky-200/80"
+      },
+      {
+        id: "EG",
+        title: "3. EG",
+        icon: "👜",
+        badgeClass: "bg-rose-50 text-rose-700 border-rose-200/80"
+      },
+      {
+        id: "公共用品",
+        title: "4. 公共用品",
+        icon: "📦",
+        badgeClass: "bg-amber-50 text-amber-700 border-amber-200/80"
+      }
+    ];
+
+    const INITIAL_ITEMS = [
+      // MJJ（18项）
+      { id: "mjj_1", label: "男士洗面奶", category: "MJJ", order: 1 },
+      { id: "mjj_2", label: "男士润肤露", category: "MJJ", order: 2 },
+      { id: "mjj_3", label: "男士润唇膏", category: "MJJ", order: 3 },
+      { id: "mjj_4", label: "止汗露/男士香水", category: "MJJ", order: 4 },
+      { id: "mjj_5", label: "男士换洗裤子", category: "MJJ", order: 5, countable: true },
+      { id: "mjj_6", label: "男士内裤", category: "MJJ", order: 6, countable: true },
+      { id: "mjj_7", label: "皮带", category: "MJJ", order: 7 },
+      { id: "mjj_8", label: "毛衣", category: "MJJ", order: 8, countable: true },
+      { id: "mjj_9", label: "T-Shirt", category: "MJJ", order: 9, countable: true },
+      { id: "mjj_10", label: "保暖内衣", category: "MJJ", order: 10, countable: true },
+      { id: "mjj_11", label: "保暖长裤", category: "MJJ", order: 11, countable: true },
+      { id: "mjj_12", label: "换洗外衣", category: "MJJ", order: 12, countable: true },
+      { id: "mjj_13", label: "外套", category: "MJJ", order: 13, countable: true },
+      { id: "mjj_14", label: "袜子（一天两双）", category: "MJJ", order: 14, countable: true },
+      { id: "mjj_15", label: "帽子", category: "MJJ", order: 15, countable: true },
+      { id: "mjj_16", label: "围巾", category: "MJJ", order: 16, countable: true },
+      { id: "mjj_17", label: "眼镜", category: "MJJ", order: 17 },
+      { id: "mjj_18", label: "墨镜", category: "MJJ", order: 18 },
+
+      // EG（20项）
+      { id: "eg_1", label: "头发绳", category: "EG", order: 101 },
+      { id: "eg_2", label: "干发帽", category: "EG", order: 102 },
+      { id: "eg_3", label: "内衣", category: "EG", order: 103, countable: true },
+      { id: "eg_4", label: "内裤", category: "EG", order: 104, countable: true },
+      { id: "eg_5", label: "护肤品", category: "EG", order: 105 },
+      { id: "eg_6", label: "化妆品", category: "EG", order: 106 },
+      { id: "eg_7", label: "卸妆用品", category: "EG", order: 107 },
+      { id: "eg_8", label: "头油", category: "EG", order: 108 },
+      { id: "eg_9", label: "耳环", category: "EG", order: 109 },
+      { id: "eg_10", label: "毛衣", category: "EG", order: 110, countable: true },
+      { id: "eg_11", label: "T-Shirt", category: "EG", order: 111, countable: true },
+      { id: "eg_12", label: "保暖内衣", category: "EG", order: 112, countable: true },
+      { id: "eg_13", label: "保暖长裤", category: "EG", order: 113, countable: true },
+      { id: "eg_14", label: "换洗外衣", category: "EG", order: 114, countable: true },
+      { id: "eg_15", label: "外套", category: "EG", order: 115, countable: true },
+      { id: "eg_16", label: "袜子（一天两双）", category: "EG", order: 116, countable: true },
+      { id: "eg_17", label: "帽子", category: "EG", order: 117, countable: true },
+      { id: "eg_18", label: "围巾", category: "EG", order: 118, countable: true },
+      { id: "eg_19", label: "眼镜", category: "EG", order: 119 },
+      { id: "eg_20", label: "墨镜", category: "EG", order: 120 },
+
+      // 公共用品（22项）
+      { id: "pub_1", label: "U KEY（随身携带）", category: "公共用品", order: 201, important: true },
+      { id: "pub_2", label: "手机", category: "公共用品", order: 202 },
+      { id: "pub_3", label: "电脑", category: "公共用品", order: 203 },
+      { id: "pub_4", label: "耳机", category: "公共用品", order: 204 },
+      { id: "pub_5", label: "手机充电器", category: "公共用品", order: 205 },
+      { id: "pub_6", label: "手机充电线", category: "公共用品", order: 206 },
+      { id: "pub_7", label: "智能手表充电器", category: "公共用品", order: 207 },
+      { id: "pub_8", label: "电脑电源适配器", category: "公共用品", order: 208 },
+      { id: "pub_9", label: "耳机充电线", category: "公共用品", order: 209 },
+      { id: "pub_10", label: "充电宝", category: "公共用品", order: 210 },
+      { id: "pub_11", label: "牙线", category: "公共用品", order: 211 },
+      { id: "pub_12", label: "牙刷", category: "公共用品", order: 212 },
+      { id: "pub_13", label: "牙膏", category: "公共用品", order: 213 },
+      { id: "pub_14", label: "纸巾", category: "公共用品", order: 214 },
+      { id: "pub_15", label: "湿巾", category: "公共用品", order: 215 },
+      { id: "pub_16", label: "身份证", category: "公共用品", order: 216 },
+      { id: "pub_17", label: "护照", category: "公共用品", order: 217 },
+      { id: "pub_18", label: "驾照", category: "公共用品", order: 218 },
+      { id: "pub_19", label: "雨伞", category: "公共用品", order: 219 },
+      { id: "pub_20", label: "感冒药", category: "公共用品", order: 220 },
+      { id: "pub_21", label: "肠胃药", category: "公共用品", order: 221 },
+      { id: "pub_22", label: "创可贴", category: "公共用品", order: 222 }
+    ];
+
+    const COUNTABLE_IDS = new Set(
+      INITIAL_ITEMS.filter((item) => item.countable).map((item) => item.id)
+    );
+
+    // =========================================================================
+    // 2. 应用运行时状态变量
+    // =========================================================================
+    let currentRole = "EG";
+    let isCompletedExpanded = true;
+    let useCloudSync = false;
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let toastTimer = null;
+    const itemsMap = new Map();
+
+    // =========================================================================
+    // 3. 工具函数：Toast 提示、身份切换与本地缓存
+    // =========================================================================
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.remove("opacity-0", "translate-y-2");
+      toastEl.classList.add("opacity-100", "translate-y-0");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.remove("opacity-100", "translate-y-0");
+        toastEl.classList.add("opacity-0", "translate-y-2");
+      }, 2200);
+    }
+
+    function saveLocalBackup() {
+      try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(Array.from(itemsMap.values())));
+      } catch (err) {
+        // 忽略隐私模式下可能的存储限制
+      }
+    }
+
+    function updateRoleButtonsUI() {
+      if (currentRole === "EG") {
+        btnRoleEg.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 bg-white text-rose-600 shadow-sm ring-1 ring-rose-200/80";
+        btnRoleMjj.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 text-stone-500 hover:text-stone-700";
+      } else {
+        btnRoleMjj.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 bg-white text-indigo-600 shadow-sm ring-1 ring-indigo-200/80";
+        btnRoleEg.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 text-stone-500 hover:text-stone-700";
+      }
+    }
+
+    function normalizeRoleName(role) {
+      if (role === "老婆") return "EG";
+      if (role === "老公") return "MJJ";
+      return role || "EG";
+    }
+
+    function updateCompletedCollapseUI() {
+      btnToggleCompleted.setAttribute("aria-expanded", String(isCompletedExpanded));
+      if (isCompletedExpanded) {
+        completedContentWrapperEl.classList.remove("hidden");
+        completedToggleHintEl.textContent = "点击收起";
+        completedChevronEl.classList.remove("-rotate-90");
+      } else {
+        completedContentWrapperEl.classList.add("hidden");
+        completedToggleHintEl.textContent = "点击展开";
+        completedChevronEl.classList.add("-rotate-90");
+      }
+    }
+
+    async function setRole(role) {
+      currentRole = role;
+      updateRoleButtonsUI();
+      showToast(`当前身份已切换为：${role}`);
+
+      try {
+        localStorage.setItem(LOCAL_ROLE_KEY, role);
+      } catch (err) {
+        // 忽略本地存储异常
+      }
+
+      // 将用户个人身份偏好保存在云端私有路径
+      if (useCloudSync && currentUser) {
+        try {
+          const profileRef = doc(db, "artifacts", appId, "users", currentUser.uid, "settings", "profile");
+          await setDoc(profileRef, { role }, { merge: true });
+        } catch (err) {
+          console.error("保存身份偏好失败:", err);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 4. 渲染逻辑
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getCategoryMeta(catId) {
+      return CATEGORIES.find((c) => c.id === catId) || { id: catId, title: catId, icon: "📦", badgeClass: "bg-stone-100 text-stone-600 border-stone-200" };
+    }
+
+    function isItemCountable(item) {
+      return Boolean(item.countable) || COUNTABLE_IDS.has(item.id);
+    }
+
+    function renderAll() {
+      const allItems = Array.from(itemsMap.values());
+      const completedItems = allItems
+        .filter((item) => item.checked)
+        .sort((a, b) => (b.checkedAt || 0) - (a.checkedAt || 0)); // 最新勾选排在最前
+
+      const pendingItems = allItems
+        .filter((item) => !item.checked)
+        .sort((a, b) => (a.order || 9999) - (b.order || 9999));
+
+      const totalCount = allItems.length;
+      const doneCount = completedItems.length;
+      const percent = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+      // 更新进度条与顶部 4 区域快捷导航计数
+      progressTextEl.textContent = `已放入 ${doneCount} / ${totalCount} 项 (${percent}%)`;
+      progressBarEl.style.width = `${percent}%`;
+      completedCountBadgeEl.textContent = doneCount;
+      pendingCountTextEl.textContent = `剩余 ${pendingItems.length} 项`;
+
+      const navPacked = document.getElementById("nav-count-packed");
+      if (navPacked) navPacked.textContent = doneCount;
+      CATEGORIES.forEach((cat) => {
+        const navEl = document.getElementById(`nav-count-${cat.id}`);
+        if (navEl) {
+          navEl.textContent = pendingItems.filter((item) => item.category === cat.id).length;
+        }
+      });
+
+      // 渲染区域 1「已放入行李箱」
+      if (completedItems.length === 0) {
+        completedEmptyEl.classList.remove("hidden");
+        completedListEl.innerHTML = "";
+      } else {
+        completedEmptyEl.classList.add("hidden");
+        completedListEl.innerHTML = completedItems
+          .map((item) => {
+            const catMeta = getCategoryMeta(item.category);
+            const checkerName = normalizeRoleName(item.checkedBy);
+            const checkerBadgeClass =
+              checkerName === "EG"
+                ? "bg-rose-50 text-rose-600 border-rose-200/80"
+                : "bg-indigo-50 text-indigo-600 border-indigo-200/80";
+            const targetCount = item.targetCount || 1;
+            const qtyTag = targetCount > 1
+              ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">共 ${targetCount} 件</span>`
+              : "";
+
+            return `
+              <button
+                type="button"
+                data-item-id="${escapeHtml(item.id)}"
+                class="item-row animate-pop-in w-full text-left px-4 py-3.5 flex items-center gap-3.5 hover:bg-stone-50/80 focus:outline-none"
+              >
+                <span class="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                </span>
+                <div class="flex-1 min-w-0">
+                  <div class="text-[15px] font-medium text-stone-400 line-through decoration-stone-400/90 decoration-2 truncate">
+                    ${escapeHtml(item.label)}
+                  </div>
+                  <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${catMeta.badgeClass}">
+                      ${catMeta.icon} ${escapeHtml(item.category)}
+                    </span>
+                    ${qtyTag}
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${checkerBadgeClass}">
+                      ${escapeHtml(checkerName)} 已勾
+                    </span>
+                  </div>
+                </div>
+              </button>
+            `;
+          })
+          .join("");
+      }
+
+      // 渲染区域 2 ~ 4「MJJ / EG / 公共用品」
+      if (pendingItems.length === 0 && totalCount > 0) {
+        allDoneBannerEl.classList.remove("hidden");
+        pendingCategoriesEl.innerHTML = "";
+      } else {
+        allDoneBannerEl.classList.add("hidden");
+        pendingCategoriesEl.innerHTML = CATEGORIES.map((cat) => {
+          const catItems = pendingItems.filter((item) => item.category === cat.id);
+
+          const rowsHtml = catItems.length === 0
+            ? `<div class="px-4 py-5 text-center text-xs text-emerald-600 font-medium">✨ ${escapeHtml(cat.id)} 的物品已全部放入行李箱</div>`
+            : catItems
+                .map((item) => {
+                  const isUKey = item.important || item.label.includes("U KEY");
+                  const countable = isItemCountable(item);
+                  const targetCount = item.targetCount || 1;
+                  const checkedCount = item.checkedCount || 0;
+                  const rowHighlight = isUKey
+                    ? "bg-gradient-to-r from-orange-50/95 to-amber-50/60 hover:from-orange-50 hover:to-amber-50 border-l-4 border-l-orange-500"
+                    : checkedCount > 0
+                      ? "bg-emerald-50/40 hover:bg-emerald-50/70"
+                      : "bg-white hover:bg-stone-50/80";
+
+                  // 左侧勾选圆圈：单件显示空圆圈，多件已部分勾选显示进度数字
+                  const checkIndicator =
+                    targetCount > 1 && checkedCount > 0
+                      ? `<span class="w-6 h-6 rounded-full border-2 border-emerald-500 bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0 shadow-xs">${checkedCount}</span>`
+                      : `<span class="w-6 h-6 rounded-full border-2 ${isUKey ? "border-orange-400 bg-white" : "border-stone-300 bg-white"} shrink-0 transition-colors"></span>`;
+
+                  // 多件勾选进度点（如 2件 显示 ●○ 已勾 1/2）
+                  let multiCheckProgress = "";
+                  if (targetCount > 1) {
+                    const dots = Array.from({ length: Math.min(targetCount, 6) }, (_, idx) =>
+                      idx < checkedCount
+                        ? `<span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>`
+                        : `<span class="w-2 h-2 rounded-full bg-stone-200 border border-stone-300 inline-block"></span>`
+                    ).join("");
+                    multiCheckProgress = `
+                      <div class="flex items-center gap-1.5 mt-1">
+                        <span class="flex items-center gap-1">${dots}</span>
+                        <span class="text-[11px] font-medium ${checkedCount > 0 ? "text-emerald-700" : "text-stone-400"}">
+                          已勾 ${checkedCount}/${targetCount} 次
+                        </span>
+                      </div>
+                    `;
+                  }
+
+                  // 衣物类目右侧件数调节器（- 1件 +）
+                  const qtyStepper = countable
+                    ? `
+                      <div class="flex items-center gap-1 bg-stone-100/90 rounded-lg p-0.5 border border-stone-200/80 shrink-0" onclick="event.stopPropagation()">
+                        <button
+                          type="button"
+                          data-qty-action="dec"
+                          data-item-id="${escapeHtml(item.id)}"
+                          aria-label="减少件数"
+                          class="w-6 h-6 rounded-md bg-white text-stone-600 hover:bg-stone-200 active:scale-90 text-xs font-bold flex items-center justify-center shadow-2xs disabled:opacity-40"
+                          ${targetCount <= 1 ? "disabled" : ""}
+                        >−</button>
+                        <span class="min-w-[2.1rem] text-center text-xs font-semibold text-stone-700 select-none">${targetCount}件</span>
+                        <button
+                          type="button"
+                          data-qty-action="inc"
+                          data-item-id="${escapeHtml(item.id)}"
+                          aria-label="增加件数"
+                          class="w-6 h-6 rounded-md bg-white text-stone-700 hover:bg-stone-200 active:scale-90 text-xs font-bold flex items-center justify-center shadow-2xs"
+                        >+</button>
+                      </div>
+                    `
+                    : "";
+
+                  return `
+                    <div
+                      role="button"
+                      tabindex="0"
+                      data-item-id="${escapeHtml(item.id)}"
+                      class="item-row w-full text-left px-4 py-3.5 flex items-center gap-3.5 cursor-pointer select-none focus:outline-none ${rowHighlight}"
+                    >
+                      ${checkIndicator}
+                      <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-[15px] ${isUKey ? "font-bold text-orange-950" : "font-medium text-stone-800"} leading-snug">
+                            ${escapeHtml(item.label)}
+                          </span>
+                          ${
+                            isUKey
+                              ? `<span class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-500 text-white shadow-xs">
+                                   ⚠️ 务必随身
+                                 </span>`
+                              : ""
+                          }
+                        </div>
+                        ${multiCheckProgress}
+                      </div>
+                      ${qtyStepper}
+                    </div>
+                  `;
+                })
+                .join("");
+
+          return `
+            <div id="section-${escapeHtml(cat.id)}" class="scroll-mt-40 bg-white rounded-2xl border border-stone-200/80 shadow-sm overflow-hidden">
+              <div class="px-4 py-2.5 bg-stone-50/90 border-b border-stone-100 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="text-base">${cat.icon}</span>
+                  <h3 class="text-sm font-bold text-stone-800">${escapeHtml(cat.title)}</h3>
+                </div>
+                <span class="text-xs font-medium text-stone-400">${catItems.length} 项待放</span>
+              </div>
+              <div class="divide-y divide-stone-100">
+                ${rowsHtml}
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    // =========================================================================
+    // 5. 核心交互：勾选（支持多件多次勾选）/ 取消勾选 / 调整件数 / 新增 / 重置
+    // =========================================================================
+    async function toggleItem(itemId) {
+      const item = itemsMap.get(itemId);
+      if (!item) return;
+
+      const targetCount = item.targetCount || 1;
+      const currentCheckedCount = item.checkedCount || (item.checked ? targetCount : 0);
+      let updatedFields;
+      let toastMsg;
+
+      if (item.checked) {
+        // 在「已放入行李箱」列表中点击：取消勾选，恢复为 0 次并移回原区域
+        updatedFields = {
+          checked: false,
+          checkedCount: 0,
+          checkedBy: null,
+          checkedAt: null
+        };
+        toastMsg = `↩️ 已移回「${item.category}」：${item.label}`;
+      } else {
+        // 在待准备区域点击：勾选次数 +1，达到设定件数即放入行李箱
+        const nextCheckedCount = currentCheckedCount + 1;
+        if (nextCheckedCount >= targetCount) {
+          updatedFields = {
+            checked: true,
+            checkedCount: targetCount,
+            checkedBy: currentRole,
+            checkedAt: Date.now()
+          };
+          toastMsg =
+            targetCount > 1
+              ? `🧳 ${currentRole}已放入行李箱「${item.label}」(${targetCount}/${targetCount}件)`
+              : `🧳 ${currentRole}已放入行李箱「${item.label}」`;
+        } else {
+          updatedFields = {
+            checked: false,
+            checkedCount: nextCheckedCount,
+            checkedBy: currentRole,
+            checkedAt: null
+          };
+          toastMsg = `☑️ ${currentRole}已勾「${item.label}」(${nextCheckedCount}/${targetCount}件，还差${targetCount - nextCheckedCount}次)`;
+        }
+      }
+
+      // 乐观更新本地 UI，保证点击零延迟
+      itemsMap.set(itemId, { ...item, ...updatedFields });
+      saveLocalBackup();
+      renderAll();
+      showToast(toastMsg);
+
+      if (useCloudSync && currentUser) {
+        try {
+          const itemRef = doc(db, "artifacts", appId, "public", "data", COLLECTION_NAME, itemId);
+          await updateDoc(itemRef, updatedFields);
+        } catch (err) {
+          console.error("同步勾选状态失败:", err);
+          showToast("网络同步失败，请稍后重试");
+        }
+      }
+    }
+
+    async function adjustTargetCount(itemId, delta) {
+      const item = itemsMap.get(itemId);
+      if (!item) return;
+
+      const currentTarget = item.targetCount || 1;
+      const nextTarget = Math.max(1, Math.min(10, currentTarget + delta));
+      if (nextTarget === currentTarget) return;
+
+      const currentCheckedCount = item.checkedCount || 0;
+      const nextCheckedCount = Math.min(currentCheckedCount, nextTarget);
+      const isNowCompleted = nextCheckedCount >= nextTarget && nextCheckedCount > 0;
+
+      const updatedFields = {
+        targetCount: nextTarget,
+        checkedCount: nextCheckedCount,
+        checked: isNowCompleted,
+        checkedBy: isNowCompleted ? (item.checkedBy || currentRole) : item.checkedBy,
+        checkedAt: isNowCompleted ? Date.now() : null
+      };
+
+      itemsMap.set(itemId, { ...item, ...updatedFields });
+      saveLocalBackup();
+      renderAll();
+      showToast(`已设置「${item.label}」为 ${nextTarget} 件${nextTarget > 1 ? "（需勾" + nextTarget + "次）" : ""}`);
+
+      if (useCloudSync && currentUser) {
+        try {
+          const itemRef = doc(db, "artifacts", appId, "public", "data", COLLECTION_NAME, itemId);
+          await updateDoc(itemRef, updatedFields);
+        } catch (err) {
+          console.error("同步件数失败:", err);
+          showToast("件数同步失败，请重试");
+        }
+      }
+    }
+
+    async function addNewItem(category, label) {
+      const trimmed = label.trim();
+      if (!trimmed) {
+        showToast("请输入物品名称");
+        return;
+      }
+
+      const newId = `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const newItem = {
+        id: newId,
+        label: trimmed,
+        category,
+        order: Date.now(),
+        important: trimmed.toUpperCase().includes("U KEY"),
+        countable: category === "MJJ" || category === "EG",
+        targetCount: 1,
+        checkedCount: 0,
+        checked: false,
+        checkedBy: null,
+        checkedAt: null
+      };
+
+      // 乐观更新
+      itemsMap.set(newId, newItem);
+      saveLocalBackup();
+      renderAll();
+      newItemInputEl.value = "";
+      showToast(`➕ 已添加到 ${category}：「${trimmed}」`);
+
+      if (useCloudSync && currentUser) {
+        try {
+          const itemRef = doc(db, "artifacts", appId, "public", "data", COLLECTION_NAME, newId);
+          await setDoc(itemRef, newItem);
+        } catch (err) {
+          console.error("新增物品同步失败:", err);
+          showToast("添加同步失败，请重试");
+        }
+      }
+    }
+
+    async function resetAllItems() {
+      const allItems = Array.from(itemsMap.values());
+      const resetFields = { checked: false, checkedCount: 0, checkedBy: null, checkedAt: null };
+
+      // 乐观更新本地
+      allItems.forEach((item) => {
+        itemsMap.set(item.id, { ...item, ...resetFields });
+      });
+      saveLocalBackup();
+      renderAll();
+      closeResetModal();
+      showToast("🔄 已全部重置为未勾选");
+
+      if (useCloudSync && currentUser) {
+        try {
+          const batch = writeBatch(db);
+          allItems.forEach((item) => {
+            const ref = doc(db, "artifacts", appId, "public", "data", COLLECTION_NAME, item.id);
+            batch.update(ref, resetFields);
+          });
+          await batch.commit();
+        } catch (err) {
+          console.error("批量重置失败:", err);
+          showToast("云端重置失败，请重试");
+        }
+      }
+    }
+
+    function openResetModal() {
+      resetModalEl.classList.remove("hidden");
+      resetModalEl.classList.add("flex");
+    }
+
+    function closeResetModal() {
+      resetModalEl.classList.add("hidden");
+      resetModalEl.classList.remove("flex");
+    }
+
+    // =========================================================================
+    // 6. 事件监听绑定
+    // =========================================================================
+    btnRoleEg.addEventListener("click", () => setRole("EG"));
+    btnRoleMjj.addEventListener("click", () => setRole("MJJ"));
+    btnToggleCompleted.addEventListener("click", () => {
+      isCompletedExpanded = !isCompletedExpanded;
+      updateCompletedCollapseUI();
+    });
+
+    completedListEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-item-id]");
+      if (btn) toggleItem(btn.dataset.itemId);
+    });
+
+    pendingCategoriesEl.addEventListener("click", (e) => {
+      const qtyBtn = e.target.closest("button[data-qty-action]");
+      if (qtyBtn) {
+        e.stopPropagation();
+        const delta = qtyBtn.dataset.qtyAction === "inc" ? 1 : -1;
+        adjustTargetCount(qtyBtn.dataset.itemId, delta);
+        return;
+      }
+      const row = e.target.closest("[data-item-id]");
+      if (row) toggleItem(row.dataset.itemId);
+    });
+
+    addItemForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      addNewItem(newItemCategoryEl.value, newItemInputEl.value);
+    });
+
+    btnOpenResetModal.addEventListener("click", openResetModal);
+    btnCancelReset.addEventListener("click", closeResetModal);
+    btnConfirmReset.addEventListener("click", resetAllItems);
+    resetModalEl.addEventListener("click", (e) => {
+      if (e.target === resetModalEl) closeResetModal();
+    });
+
+    // =========================================================================
+    // 7. Firebase 初始化与实时同步启动（无云端配置时自动启用本地模式）
+    // =========================================================================
+    function createDefaultItem(item) {
+      return {
+        ...item,
+        important: Boolean(item.important),
+        countable: Boolean(item.countable),
+        targetCount: 1,
+        checkedCount: 0,
+        checked: false,
+        checkedBy: null,
+        checkedAt: null
+      };
+    }
+
+    function startOfflineMode(statusText = "单机模式") {
+      useCloudSync = false;
+      syncStatusTextEl.textContent = statusText;
+      itemsMap.clear();
+
+      try {
+        const savedRole = localStorage.getItem(LOCAL_ROLE_KEY);
+        if (savedRole === "EG" || savedRole === "MJJ") {
+          currentRole = savedRole;
+        }
+        const savedRaw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (savedRaw) {
+          const parsed = JSON.parse(savedRaw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            parsed.forEach((item) => itemsMap.set(item.id, item));
+          }
+        }
+      } catch (err) {
+        // 忽略本地读取异常
+      }
+
+      if (itemsMap.size === 0) {
+        INITIAL_ITEMS.forEach((item) => {
+          itemsMap.set(item.id, createDefaultItem(item));
+        });
+      }
+
+      updateRoleButtonsUI();
+      updateCompletedCollapseUI();
+      loadingStateEl.classList.add("hidden");
+      appContentEl.classList.remove("hidden");
+      renderAll();
+    }
+
+    async function seedInitialItemsIfEmpty(colRef) {
+      const snapshot = await getDocs(colRef);
+      if (snapshot.empty) {
+        const batch = writeBatch(db);
+        INITIAL_ITEMS.forEach((item) => {
+          const itemDocRef = doc(colRef, item.id);
+          batch.set(itemDocRef, createDefaultItem(item));
+        });
+        await batch.commit();
+      }
+    }
+
+    async function initApp() {
+      updateRoleButtonsUI();
+      updateCompletedCollapseUI();
+
+      if (!firebaseConfig) {
+        startOfflineMode("单机模式");
+        return;
+      }
+
+      try {
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (initialAuthToken) {
+          await signInWithCustomToken(auth, initialAuthToken);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        currentUser = auth.currentUser;
+        useCloudSync = true;
+
+        // 读取用户上次选择的身份偏好
+        if (currentUser) {
+          try {
+            const profileRef = doc(db, "artifacts", appId, "users", currentUser.uid, "settings", "profile");
+            const profileSnap = await getDoc(profileRef);
+            if (profileSnap.exists() && profileSnap.data().role) {
+              currentRole = normalizeRoleName(profileSnap.data().role);
+              updateRoleButtonsUI();
+            }
+          } catch (err) {
+            console.warn("读取身份偏好失败，使用默认身份:", err);
+          }
+        }
+
+        // 使用公共协作路径存储共享清单（v2 四大区域结构）
+        const itemsColRef = collection(db, "artifacts", appId, "public", "data", COLLECTION_NAME);
+
+        // 如果云端为空则自动写入 60 项初始物品
+        await seedInitialItemsIfEmpty(itemsColRef);
+
+        // 实时监听所有清单项变更
+        onSnapshot(
+          itemsColRef,
+          (snapshot) => {
+            itemsMap.clear();
+            snapshot.forEach((docSnap) => {
+              const data = docSnap.data();
+              itemsMap.set(docSnap.id, { id: docSnap.id, ...data });
+            });
+            syncStatusTextEl.textContent = "实时同步中";
+            loadingStateEl.classList.add("hidden");
+            appContentEl.classList.remove("hidden");
+            renderAll();
+          },
+          (error) => {
+            console.error("云端实时监听失败，切换至本地模式:", error);
+            startOfflineMode("本地模式");
+          }
+        );
+      } catch (error) {
+        console.error("Firebase 初始化失败，切换至本地模式:", error);
+        startOfflineMode("本地模式");
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
