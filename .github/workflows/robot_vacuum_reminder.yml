@@ -1,1 +1,30 @@
+name: Robot Vacuum Reminder
 
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      force_send:
+        description: "立即发送一封测试邮件（仅发给自己）"
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  send-vacuum-reminder:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run robot vacuum reminder script
+        env:
+          ICLOUD_APP_PASSWORD: ${{ secrets.ICLOUD_APP_PASSWORD }}
+          FORCE_SEND: ${{ inputs.force_send || 'false' }}
+        run: python robot_vacuum_reminder.py
