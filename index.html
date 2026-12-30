@@ -89,7 +89,7 @@
       <div>
         <div class="flex items-center justify-between text-xs font-medium mb-1.5">
           <span class="text-stone-600">装箱进度</span>
-          <span id="progress-text" class="text-stone-800 font-semibold">已放入 0 / 60 项 (0%)</span>
+          <span id="progress-text" class="text-stone-800 font-semibold">已放入 0 / 61 项 (0%)</span>
         </div>
         <div class="w-full h-2.5 bg-stone-100 rounded-full overflow-hidden border border-stone-200/50">
           <div
@@ -112,7 +112,7 @@
           <span>👜</span><span>EG</span><span id="nav-count-EG" class="text-rose-600">20</span>
         </a>
         <a href="#section-公共用品" class="flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200/70 text-[11px] font-semibold hover:bg-amber-100 transition-colors truncate">
-          <span>📦</span><span>公共</span><span id="nav-count-公共用品" class="text-amber-600">22</span>
+          <span>📦</span><span>公共</span><span id="nav-count-公共用品" class="text-amber-600">23</span>
         </a>
       </nav>
     </div>
@@ -213,7 +213,7 @@
             <span>📋</span>
             <span>待准备清单（MJJ / EG / 公共用品）</span>
           </h2>
-          <span id="pending-count-text" class="text-xs text-stone-500">剩余 60 项</span>
+          <span id="pending-count-text" class="text-xs text-stone-500">剩余 61 项</span>
         </div>
 
         <!-- 全部完成时的庆祝卡片 -->
@@ -349,7 +349,7 @@
     const toastEl = document.getElementById("toast");
 
     // =========================================================================
-    // 1. 区域配置与 60 项默认清单数据（MJJ 18项 / EG 20项 / 公共用品 22项）
+    // 1. 区域配置与 61 项默认清单数据（MJJ 18项 / EG 20项 / 公共用品 23项）
     // =========================================================================
     const COLLECTION_NAME = "packing_items_v2";
     const LOCAL_STORAGE_KEY = "eg_mjj_packing_items_v2";
@@ -419,8 +419,9 @@
       { id: "eg_19", label: "眼镜", category: "EG", order: 119 },
       { id: "eg_20", label: "墨镜", category: "EG", order: 120 },
 
-      // 公共用品（22项）
-      { id: "pub_1", label: "U KEY（随身携带）", category: "公共用品", order: 201, important: true },
+      // 公共用品（23项）
+      { id: "pub_1", label: "U KEY（随身携带）", category: "公共用品", order: 201, important: true, importantBadge: "⚠️ 务必随身" },
+      { id: "pub_robot", label: "离开前设置扫地机器人（加水/倒污水/收电线/留房门）", category: "公共用品", order: 201.5, important: true, importantBadge: "🤖 离家前必做" },
       { id: "pub_2", label: "手机", category: "公共用品", order: 202 },
       { id: "pub_3", label: "电脑", category: "公共用品", order: 203 },
       { id: "pub_4", label: "耳机", category: "公共用品", order: 204 },
@@ -644,11 +645,12 @@
             ? `<div class="px-4 py-5 text-center text-xs text-emerald-600 font-medium">✨ ${escapeHtml(cat.id)} 的物品已全部放入行李箱</div>`
             : catItems
                 .map((item) => {
-                  const isUKey = item.important || item.label.includes("U KEY");
+                  const isImportant = item.important || item.label.includes("U KEY") || item.label.includes("扫地机器人");
+                  const importantBadgeText = item.importantBadge || (item.label.includes("扫地机器人") ? "🤖 离家前必做" : "⚠️ 务必随身");
                   const countable = isItemCountable(item);
                   const targetCount = item.targetCount || 1;
                   const checkedCount = item.checkedCount || 0;
-                  const rowHighlight = isUKey
+                  const rowHighlight = isImportant
                     ? "bg-gradient-to-r from-orange-50/95 to-amber-50/60 hover:from-orange-50 hover:to-amber-50 border-l-4 border-l-orange-500"
                     : checkedCount > 0
                       ? "bg-emerald-50/40 hover:bg-emerald-50/70"
@@ -658,7 +660,7 @@
                   const checkIndicator =
                     targetCount > 1 && checkedCount > 0
                       ? `<span class="w-6 h-6 rounded-full border-2 border-emerald-500 bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0 shadow-xs">${checkedCount}</span>`
-                      : `<span class="w-6 h-6 rounded-full border-2 ${isUKey ? "border-orange-400 bg-white" : "border-stone-300 bg-white"} shrink-0 transition-colors"></span>`;
+                      : `<span class="w-6 h-6 rounded-full border-2 ${isImportant ? "border-orange-400 bg-white" : "border-stone-300 bg-white"} shrink-0 transition-colors"></span>`;
 
                   // 多件勾选进度点（如 2件 显示 ●○ 已勾 1/2）
                   let multiCheckProgress = "";
@@ -712,13 +714,13 @@
                       ${checkIndicator}
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-2">
-                          <span class="text-[15px] ${isUKey ? "font-bold text-orange-950" : "font-medium text-stone-800"} leading-snug">
+                          <span class="text-[15px] ${isImportant ? "font-bold text-orange-950" : "font-medium text-stone-800"} leading-snug">
                             ${escapeHtml(item.label)}
                           </span>
                           ${
-                            isUKey
+                            isImportant
                               ? `<span class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-500 text-white shadow-xs">
-                                   ⚠️ 务必随身
+                                   ${escapeHtml(importantBadgeText)}
                                  </span>`
                               : ""
                           }
@@ -972,6 +974,7 @@
       return {
         ...item,
         important: Boolean(item.important),
+        importantBadge: item.importantBadge || null,
         countable: Boolean(item.countable),
         targetCount: 1,
         checkedCount: 0,
@@ -1002,11 +1005,11 @@
         // 忽略本地读取异常
       }
 
-      if (itemsMap.size === 0) {
-        INITIAL_ITEMS.forEach((item) => {
+      INITIAL_ITEMS.forEach((item) => {
+        if (!itemsMap.has(item.id)) {
           itemsMap.set(item.id, createDefaultItem(item));
-        });
-      }
+        }
+      });
 
       updateRoleButtonsUI();
       updateCompletedCollapseUI();
@@ -1015,11 +1018,15 @@
       renderAll();
     }
 
-    async function seedInitialItemsIfEmpty(colRef) {
+    async function syncMissingInitialItems(colRef) {
       const snapshot = await getDocs(colRef);
-      if (snapshot.empty) {
+      const existingIds = new Set();
+      snapshot.forEach((docSnap) => existingIds.add(docSnap.id));
+
+      const missingItems = INITIAL_ITEMS.filter((item) => !existingIds.has(item.id));
+      if (missingItems.length > 0) {
         const batch = writeBatch(db);
-        INITIAL_ITEMS.forEach((item) => {
+        missingItems.forEach((item) => {
           const itemDocRef = doc(colRef, item.id);
           batch.set(itemDocRef, createDefaultItem(item));
         });
@@ -1067,8 +1074,8 @@
         // 使用公共协作路径存储共享清单（v2 四大区域结构）
         const itemsColRef = collection(db, "artifacts", appId, "public", "data", COLLECTION_NAME);
 
-        // 如果云端为空则自动写入 60 项初始物品
-        await seedInitialItemsIfEmpty(itemsColRef);
+        // 自动补充云端缺失的初始物品（保留现有勾选状态）
+        await syncMissingInitialItems(itemsColRef);
 
         // 实时监听所有清单项变更
         onSnapshot(
