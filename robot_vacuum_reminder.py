@@ -74,4 +74,48 @@ html_body = f"""
 <body style="margin:0;padding:24px;background-color:#f4f7fb;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:#1e293b;">
   <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:18px;border:1px solid #e2e8f0;overflow:hidden;box-shadow:0 6px 18px rgba(15,23,42,0.06);">
     <div style="background:linear-gradient(135deg,#e0f2fe,#eef2ff);padding:28px 20px 22px;border-bottom:1px solid #dbeafe;text-align:center;">
-      <div style="font-size:40px;margin-bottom:10px;">
+      <div style="font-size:40px;margin-bottom:10px;">🤖</div>
+      <div style="display:inline-block;padding:4px 12px;background:#ffffff;color:#0284c7;font-size:12px;font-weight:bold;border-radius:999px;margin-bottom:10px;border:1px solid #bae6fd;">
+        {badge_text}
+      </div>
+      <h2 style="margin:0;font-size:21px;color:#0f172a;">{headline}</h2>
+    </div>
+    <div style="padding:24px 22px;text-align:center;">
+      <p style="margin:0 0 20px;font-size:14px;line-height:1.8;color:#475569;">
+        {subtext}
+      </p>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 16px;text-align:left;font-size:13px;line-height:1.9;color:#334155;">
+        <div style="font-weight:bold;color:#0f172a;margin-bottom:4px;">🧹 开工前小检查：</div>
+        <div>• 确认清水箱有水 / 污水箱已清空</div>
+        <div>• 收起地上的充电线、袜子或地垫边角</div>
+        <div>• 打开 App 或按下机身按键启动清扫</div>
+      </div>
+    </div>
+    <div style="padding:14px 20px;background:#f8fafc;border-top:1px solid #f1f5f9;text-align:center;font-size:12px;color:#94a3b8;">
+      居家小助手 · 每周六日 &amp; 5/4、10/4 中午 12:00 自动提醒
+    </div>
+  </div>
+</body>
+</html>
+"""
+
+msg = MIMEMultipart("alternative")
+msg["From"] = formataddr((str(Header("居家清洁小助手", "utf-8")), SENDER_EMAIL))
+msg["To"] = ", ".join(RECIPIENTS)
+msg["Subject"] = Header(subject, "utf-8")
+msg.attach(MIMEText(html_body, "html", "utf-8"))
+
+# =====================================================================
+# 4. 通过苹果 iCloud SMTP 发送邮件
+# =====================================================================
+try:
+    with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=30) as server:
+        server.ehlo()
+        server.starttls()
+        server.ehlo()
+        server.login(SENDER_EMAIL, APP_PASSWORD)
+        server.sendmail(SENDER_EMAIL, RECIPIENTS, msg.as_string())
+    print(f"✅ 邮件发送成功！收件人: {', '.join(RECIPIENTS)}")
+except Exception as e:
+    print(f"❌ 邮件发送失败: {e}")
+    sys.exit(1)
